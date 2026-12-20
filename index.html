@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Speedreader</title>
+    <meta name="description" content="Read a book one word at a time, with every word in the same spot." />
+    <meta name="theme-color" content="#141414" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1 id="title">Speedreader</h1>
+      <label class="visually-hidden" for="chapters">Chapter</label>
+      <select id="chapters" disabled></select>
+      <label class="button" for="file">Open book…</label>
+      <input type="file" id="file" class="visually-hidden" accept=".epub,.txt,application/epub+zip,text/plain" />
+    </header>
+
+    <main>
+      <p id="message" class="message">Open an <b>.epub</b> or <b>.txt</b> file, or drop it here.</p>
+      <div id="stage" class="stage" hidden>
+        <button id="word" class="word" type="button" title="Play or pause">
+          <span class="before"></span><span class="pivot"></span><span class="after"></span>
+        </button>
+      </div>
+      <p id="context" class="context"></p>
+    </main>
+
+    <footer>
+      <div
+        id="progress"
+        class="progress"
+        role="slider"
+        tabindex="-1"
+        aria-label="Position in book"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <div id="bar" class="bar"></div>
+      </div>
+      <div class="controls">
+        <button id="back" type="button" title="Back a sentence (←)" disabled>⟲ Back</button>
+        <button id="play" type="button" title="Play or pause (space)" disabled>▶ Play</button>
+        <button id="forward" type="button" title="Forward a sentence (→)" disabled>Forward ⟳</button>
+        <label for="wpm" class="visually-hidden">Words per minute</label>
+        <input type="range" id="wpm" />
+        <output id="wpm-label" for="wpm" class="stat"></output>
+        <span id="position" class="stat"></span>
+      </div>
+      <p class="help">space play/pause · ←/→ sentence · ↑/↓ speed · [ / ] chapter · tap the word to pause</p>
+    </footer>
+  </body>
+</html>

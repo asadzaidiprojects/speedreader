@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.DS_Store
+# Only the public-domain fixtures in tests/fixtures are committed.
+*.epub
+!tests/fixtures/*.epub

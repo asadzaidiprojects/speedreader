@@ -1,0 +1,251 @@
+:root {
+  --bg: #141414;
+  --fg: #e8e6e3;
+  --dim: #9a9a9a;
+  --line: #3a3a3a;
+  --accent: #ff6369;
+  --panel: #1f1f1f;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+body.dragging main {
+  outline: 2px dashed var(--accent);
+  outline-offset: -12px;
+}
+
+header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+
+h1 {
+  margin: 0 auto 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 160px;
+}
+
+button,
+select,
+.button {
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled),
+.button:hover {
+  border-color: #666;
+}
+
+button:disabled,
+select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#file:focus-visible + .button,
+.button:has(+ #file:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+
+select {
+  max-width: min(280px, 100%);
+}
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+}
+
+.message {
+  color: var(--dim);
+  text-align: center;
+  font-size: 18px;
+  line-height: 1.7;
+}
+
+.message.error {
+  color: var(--accent);
+}
+
+.stage {
+  width: min(900px, 100%);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+
+/* Tick marks above and below the pivot letter. */
+.stage::before,
+.stage::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  height: 14px;
+  background: var(--line);
+}
+
+.stage::before {
+  top: 0;
+}
+
+.stage::after {
+  bottom: 0;
+}
+
+.word {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  width: 100%;
+  padding: 36px 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(34px, 8vw, 68px);
+  line-height: 1;
+  white-space: pre;
+  color: var(--fg);
+}
+
+.word .before {
+  text-align: right;
+}
+
+.word .pivot {
+  color: var(--accent);
+}
+
+.word .after {
+  text-align: left;
+}
+
+.context {
+  width: min(760px, 100%);
+  margin: 28px 0 0;
+  min-height: 5lh;
+  color: var(--dim);
+  font-family: Georgia, serif;
+  font-size: 17px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.context mark {
+  background: none;
+  color: var(--fg);
+  border-bottom: 2px solid var(--accent);
+}
+
+footer {
+  padding: 12px 16px max(18px, env(safe-area-inset-bottom));
+}
+
+.progress {
+  height: 10px;
+  padding: 2px 0;
+  cursor: pointer;
+  background: var(--panel);
+  background-clip: content-box;
+  border-radius: 3px;
+}
+
+.bar {
+  height: 6px;
+  width: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.controls input[type='range'] {
+  width: 160px;
+  accent-color: var(--accent);
+}
+
+.stat {
+  color: var(--dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.help {
+  color: #8a8a8a;
+  font-size: 12px;
+  text-align: center;
+  margin: 8px 0 0;
+}
+
+@media (pointer: coarse) {
+  .help {
+    display: none;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
