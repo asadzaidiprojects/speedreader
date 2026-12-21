@@ -2,18 +2,22 @@ import { describe, expect, it } from 'vitest';
 import type { Book } from '../../src/book';
 import {
   WPM,
+  chapterProgress,
   clampIndex,
   clampWpm,
   contextAround,
+  cumulativeFactors,
   delayMs,
+  formatDuration,
+  msBetween,
   graphemes,
   nextChapter,
   nextSentence,
+  pauseFactor,
   pivotIndex,
   previousChapter,
   previousSentence,
   splitAtPivot,
-  timeLeft,
   toWords,
   type Word,
 } from '../../src/reader';
@@ -174,15 +178,76 @@ describe('clampIndex', () => {
   });
 });
 
-describe('timeLeft', () => {
+describe('formatDuration', () => {
   it.each([
-    [0, 'Under a minute left'],
-    [100, 'Under a minute left'],
-    [3000, '10 min left'],
-    [18000, '1h 00m left'],
-    [300_000, '16h 40m left'],
-  ])('%i words at 300 wpm: %s', (words, expected) => {
-    expect(timeLeft(words, 300)).toBe(expected);
+    [0, '<1 min'],
+    [29_000, '<1 min'],
+    [30_000, '1 min'],
+    [12 * 60_000, '12 min'],
+    [60 * 60_000, '1h 00m'],
+    [(16 * 60 + 40) * 60_000, '16h 40m'],
+  ])('%i ms is %s', (ms, expected) => {
+    expect(formatDuration(ms)).toBe(expected);
+  });
+});
+
+describe('reading time', () => {
+  const { words } = toWords(book);
+  const totals = cumulativeFactors(words);
+
+  it('has a running total with one more entry than there are words', () => {
+    expect(totals).toHaveLength(words.length + 1);
+    expect(totals[0]).toBe(0);
+  });
+
+  it.each([300, 725])('matches the sum of each word’s display time at %i wpm', (wpm) => {
+    for (const [from, to] of [
+      [0, words.length],
+      [3, 7],
+      [5, 6],
+      [11, 12],
+    ] as const) {
+      const expected = words.slice(from, to).reduce((ms, w) => ms + delayMs(w, wpm), 0);
+      expect(msBetween(totals, from, to, wpm)).toBeCloseTo(expected, 6);
+    }
+  });
+
+  it('is zero for an empty stretch, and never negative', () => {
+    expect(msBetween(totals, 4, 4, 300)).toBe(0);
+    expect(msBetween(totals, 6, 2, 300)).toBe(0);
+  });
+
+  it('makes delayMs exactly 60000 / wpm × pauseFactor', () => {
+    for (const w of words) expect(delayMs(w, 400)).toBeCloseTo(150 * pauseFactor(w), 9);
+  });
+});
+
+describe('chapterProgress', () => {
+  const { words, chapterStarts } = toWords(book); // chapter One: words 0–6, Two: 7–11
+
+  it('counts the current word, reaching 1 on a chapter’s last word', () => {
+    expect(chapterProgress(words, chapterStarts, 0)).toEqual({ chapter: 0, start: 0, end: 7, fraction: 1 / 7 });
+    expect(chapterProgress(words, chapterStarts, 6)?.fraction).toBe(1);
+    expect(chapterProgress(words, chapterStarts, 7)).toEqual({ chapter: 1, start: 7, end: 12, fraction: 1 / 5 });
+    expect(chapterProgress(words, chapterStarts, 11)?.fraction).toBe(1);
+  });
+
+  it('copes with empty and one-word chapters', () => {
+    const odd = toWords({
+      title: 'T',
+      chapters: [
+        { title: 'Empty', paragraphs: [] },
+        { title: 'One word', paragraphs: ['Hi.'] },
+        { title: 'Rest', paragraphs: ['a b c'] },
+      ],
+    });
+    expect(odd.chapterStarts).toEqual([0, 0, 1]);
+    expect(chapterProgress(odd.words, odd.chapterStarts, 0)).toEqual({ chapter: 1, start: 0, end: 1, fraction: 1 });
+    expect(chapterProgress(odd.words, odd.chapterStarts, 2)).toEqual({ chapter: 2, start: 1, end: 4, fraction: 2 / 3 });
+  });
+
+  it('is null outside the book', () => {
+    expect(chapterProgress(words, chapterStarts, 99)).toBeNull();
   });
 });
 

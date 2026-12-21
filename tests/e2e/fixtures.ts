@@ -43,6 +43,8 @@ export class ReaderPage {
   readonly speed;
   readonly speedLabel;
   readonly position;
+  readonly chapterBar;
+  readonly chapterLine;
 
   constructor(readonly page: Page) {
     this.title = page.getByRole('heading', { level: 1 });
@@ -50,22 +52,31 @@ export class ReaderPage {
     this.word = page.locator('#word');
     this.pivot = page.locator('#word .pivot');
     this.context = page.locator('#context');
-    this.chapters = page.getByLabel('Chapter');
+    this.chapters = page.getByLabel('Chapter', { exact: true });
     this.play = page.locator('#play');
     this.back = page.locator('#back');
     this.forward = page.locator('#forward');
     this.speed = page.getByLabel('Words per minute');
     this.speedLabel = page.locator('#wpm-label');
     this.position = page.locator('#position');
+    this.chapterBar = page.getByRole('progressbar', { name: 'Progress through chapter' });
+    this.chapterLine = page.locator('#chapter-line');
   }
 
   async open(fileName: string): Promise<void> {
     await this.page.locator('#file').setInputFiles(join(FIXTURES, fileName));
+    await this.loaded();
     await expect(this.word).toBeVisible();
   }
 
   async openText(name: string, text: string): Promise<void> {
     await this.page.locator('#file').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await this.loaded();
+  }
+
+  /** Waits until the file chosen has finished opening (or failing to). */
+  async loaded(): Promise<void> {
+    await expect(this.page.locator('body')).not.toHaveAttribute('aria-busy', 'true');
   }
 
   /** The word on screen, with the pivot letter in place. */

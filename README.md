@@ -21,6 +21,13 @@ your device: the page makes no network requests at all.
 On a computer: **space** plays and pauses, **← / →** move a sentence, **↑ / ↓** change the
 speed, **[ / ]** move a chapter.
 
+**Seeing your progress:**
+
+- **The line under the word** fills slowly as you read through the chapter. It's thin and grey, and never animates, so it stays out of the way.
+- **Under it** is the chapter's name and the time left in it ("The Gleeman · 4 min left in chapter"). While paused it also shows how far through you are. While playing it is dimmed, and changes only at the end of a sentence. When a new chapter starts, it brightens for a moment.
+- **The bar at the bottom** is the whole book, with a small gap at each chapter, and "42% · 3h 10m left in book".
+- **Very short chapters** (under 100 words) don't get a chapter bar. **Books with only one chapter** show just the book's progress.
+
 It remembers where you are in each book, and your speed, in the browser's local storage.
 
 ## How it works
@@ -32,6 +39,9 @@ It remembers where you are in each book, and your speed, in the browser's local 
   emoji is never cut in half.
 - **Timing:** a word shows for 60 / wpm seconds: 1.5× at a comma, 2.2× at the end of a
   sentence, 2.5× at the end of a paragraph, and 1.2× more for words over 8 letters.
+- **Time left** counts those pauses too, which makes it 11–15% longer than words ÷ speed
+  in real books. A running total of each word's pause factor is worked out once when a
+  book opens, so the time left over any stretch is one subtraction, at any speed.
 - **Reading EPUBs:** an EPUB is a ZIP archive. `src/zip.ts` reads it with the browser's
   own `DecompressionStream`, so there are no dependencies. `src/book.ts` follows the
   package file's reading order and names chapters from the book's contents (an EPUB 3 nav,

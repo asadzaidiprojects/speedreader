@@ -64,17 +64,67 @@ export function splitAtPivot(word: string): { before: string; pivot: string; aft
 const SENTENCE_END = /[.!?…]["'”’)\]]*$/;
 const CLAUSE_END = /[,;:—–]["'”’)\]]*$/;
 
-/** How long a word stays on screen. Pauses are longer where you'd pause reading aloud. */
-export function delayMs(word: Word, wpm: number): number {
-  let ms = 60_000 / wpm;
-  if (word.paragraphEnd) ms *= 2.5;
-  else if (SENTENCE_END.test(word.text)) ms *= 2.2;
-  else if (CLAUSE_END.test(word.text)) ms *= 1.5;
-  if (graphemes(word.text).length > 8) ms *= 1.2;
-  return ms;
+/**
+ * How much longer than a plain word this one stays on screen: longer where
+ * you'd pause reading aloud, and a little longer for long words.
+ */
+export function pauseFactor(word: Word): number {
+  let factor = 1;
+  if (word.paragraphEnd) factor = 2.5;
+  else if (SENTENCE_END.test(word.text)) factor = 2.2;
+  else if (CLAUSE_END.test(word.text)) factor = 1.5;
+  // A string of 8 UTF-16 units or fewer can't be more than 8 characters: skip segmenting it.
+  if (word.text.length > 8 && graphemes(word.text).length > 8) factor *= 1.2;
+  return factor;
 }
 
-function endsSentence(word: Word | undefined): boolean {
+/** How long a word stays on screen. */
+export function delayMs(word: Word, wpm: number): number {
+  return (60_000 / wpm) * pauseFactor(word);
+}
+
+/**
+ * Running totals of pauseFactor: entry k is the total for words 0…k-1, so it
+ * has one more entry than there are words. Reading time for any stretch is then
+ * a subtraction, at any speed.
+ */
+export function cumulativeFactors(words: readonly Word[]): Float64Array<ArrayBuffer> {
+  const totals = new Float64Array(words.length + 1);
+  words.forEach((word, k) => {
+    totals[k + 1] = (totals[k] ?? 0) + pauseFactor(word);
+  });
+  return totals;
+}
+
+/** Reading time from word `from` (included) up to word `to` (not included). */
+export function msBetween(totals: Float64Array, from: number, to: number, wpm: number): number {
+  return Math.max(0, (totals[to] ?? 0) - (totals[from] ?? 0)) * (60_000 / wpm);
+}
+
+export interface ChapterProgress {
+  chapter: number;
+  /** The chapter's first word. */
+  start: number;
+  /** One past the chapter's last word. */
+  end: number;
+  /** How far through the chapter: 1 on its last word. */
+  fraction: number;
+}
+
+export function chapterProgress(
+  words: readonly Word[],
+  chapterStarts: readonly number[],
+  i: number,
+): ChapterProgress | null {
+  const word = words[i];
+  if (!word) return null;
+  const start = chapterStarts[word.chapter] ?? 0;
+  // Empty chapters share their start with the next one, so look for the next start beyond this one.
+  const end = chapterStarts.slice(word.chapter + 1).find((s) => s > start) ?? words.length;
+  return { chapter: word.chapter, start, end, fraction: (i - start + 1) / (end - start) };
+}
+
+export function endsSentence(word: Word | undefined): boolean {
   return word !== undefined && (word.paragraphEnd || SENTENCE_END.test(word.text));
 }
 
@@ -123,12 +173,12 @@ export function clampIndex(i: number, wordCount: number): number {
   return Math.min(Math.max(0, wordCount - 1), Math.max(0, Math.round(i)));
 }
 
-/** "2h 05m left", "12 min left", "Under a minute left" */
-export function timeLeft(wordsLeft: number, wpm: number): string {
-  const minutes = Math.round(wordsLeft / wpm);
-  if (minutes < 1) return 'Under a minute left';
-  if (minutes < 60) return `${String(minutes)} min left`;
-  return `${String(Math.floor(minutes / 60))}h ${String(minutes % 60).padStart(2, '0')}m left`;
+/** "<1 min", "12 min", "2h 05m" */
+export function formatDuration(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return '<1 min';
+  if (minutes < 60) return `${String(minutes)} min`;
+  return `${String(Math.floor(minutes / 60))}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 
 /** The words around `i`, for showing where you are when paused. */

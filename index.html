@@ -24,7 +24,22 @@
         <button id="word" class="word" type="button" title="Play or pause">
           <span class="before"></span><span class="pivot"></span><span class="after"></span>
         </button>
+        <div
+          id="chapter-bar"
+          class="chapter-bar"
+          role="progressbar"
+          aria-label="Progress through chapter"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          hidden
+        >
+          <div class="fill"></div>
+        </div>
       </div>
+      <p id="chapter-line" class="chapter-line">
+        <span class="chapter-title"></span><span class="chapter-time"></span>
+      </p>
       <p id="context" class="context"></p>
     </main>
 
