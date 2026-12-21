@@ -144,31 +144,14 @@ main {
   bottom: 0;
 }
 
-/* Fills through the current chapter, over the line under the word. Quiet on purpose:
-   grey, thin and never animated, so it doesn't pull the eye from the word. */
-.chapter-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-}
-
-.chapter-bar .fill {
-  height: 100%;
-  background: #a8a8a8;
-  transform-origin: left;
-  transform: scaleX(0);
-}
-
-/* One line, a fixed height, so nothing below it moves. Dim while playing. */
+/* Progress through the chapter, in the footer above the book bar: there when
+   you look down, out of the way while you read. Grey and never animated. */
 .chapter-line {
   display: flex;
   justify-content: center;
-  width: min(900px, 100%);
   height: 1.5em;
-  margin: 12px 0 0;
-  font-size: 14px;
+  margin: 0 0 6px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--dim);
   white-space: nowrap;
@@ -183,6 +166,26 @@ body.playing .chapter-line {
 body.playing .chapter-line.new-chapter {
   color: var(--fg);
   transition: none;
+}
+
+.chapter-bar {
+  height: 4px;
+  margin-bottom: 8px;
+  background: var(--panel);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.chapter-bar .fill {
+  height: 100%;
+  background: #a8a8a8;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+/* Too short a chapter to track: keep the track, so nothing moves, but no fill. */
+.chapter-bar.untracked .fill {
+  visibility: hidden;
 }
 
 .chapter-title {
@@ -230,7 +233,7 @@ body.playing .chapter-line.new-chapter {
 
 .context {
   width: min(760px, 100%);
-  margin: 16px 0 0;
+  margin: 28px 0 0;
   min-height: 5lh;
   color: var(--dim);
   font-family: Georgia, serif;

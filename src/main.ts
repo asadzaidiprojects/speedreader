@@ -109,7 +109,8 @@ function showProgress(updateText: boolean): void {
 
   // The chapter bar, under the word.
   const tracked = chapterStarts.length > 1 && chapter.end - chapter.start >= MIN_TRACKED_CHAPTER_WORDS;
-  ui.chapterBar.hidden = !tracked;
+  ui.chapterBar.hidden = chapterStarts.length <= 1;
+  ui.chapterBar.classList.toggle('untracked', !tracked);
   if (tracked && (updateText || newChapter || !reducedMotion.matches)) {
     chapterFill.style.transform = `scaleX(${String(chapter.fraction)})`;
   }

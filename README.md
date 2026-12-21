@@ -23,8 +23,8 @@ speed, **[ / ]** move a chapter.
 
 **Seeing your progress:**
 
-- **The line under the word** fills slowly as you read through the chapter. It's thin and grey, and never animates, so it stays out of the way.
-- **Under it** is the chapter's name and the time left in it ("The Gleeman · 4 min left in chapter"). While paused it also shows how far through you are. While playing it is dimmed, and changes only at the end of a sentence. When a new chapter starts, it brightens for a moment.
+- **Above the book bar** is a grey bar for the current chapter. It is kept away from the word so it doesn't distract while you read.
+- **Above that** is the chapter's name and the time left in it ("The Gleeman · 4 min left in chapter"). While paused it also shows how far through you are. While playing it is dimmed, and changes only at the end of a sentence. When a new chapter starts, it brightens for a moment.
 - **The bar at the bottom** is the whole book, with a small gap at each chapter, and "42% · 3h 10m left in book".
 - **Very short chapters** (under 100 words) don't get a chapter bar. **Books with only one chapter** show just the book's progress.
 
