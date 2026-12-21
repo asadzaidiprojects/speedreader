@@ -6,15 +6,19 @@ import { BookError, parseEpub, parseText, type Book } from './book';
 import {
   WPM,
   clampIndex,
+  chapterProgress,
   clampWpm,
   contextAround,
+  cumulativeFactors,
   delayMs,
+  endsSentence,
+  formatDuration,
+  msBetween,
   nextChapter,
   nextSentence,
   previousChapter,
   previousSentence,
   splitAtPivot,
-  timeLeft,
   toWords,
   type Word,
 } from './reader';
@@ -37,6 +41,8 @@ const ui = {
   context: byId('context', HTMLParagraphElement),
   progress: byId('progress', HTMLDivElement),
   bar: byId('bar', HTMLDivElement),
+  chapterBar: byId('chapter-bar', HTMLDivElement),
+  chapterLine: byId('chapter-line', HTMLParagraphElement),
   back: byId('back', HTMLButtonElement),
   play: byId('play', HTMLButtonElement),
   forward: byId('forward', HTMLButtonElement),
@@ -46,36 +52,102 @@ const ui = {
 };
 
 const [before, pivot, after] = [...ui.word.children] as [HTMLElement, HTMLElement, HTMLElement];
+const [chapterFill] = [...ui.chapterBar.children] as [HTMLElement];
+const [chapterTitle, chapterTime] = [...ui.chapterLine.children] as [HTMLElement, HTMLElement];
+ui.chapterLine.replaceChildren(chapterTitle, chapterTime); // drop the HTML's whitespace between them
+
+/** Shorter chapters get no chapter bar: it would race across and reset. */
+const MIN_TRACKED_CHAPTER_WORDS = 100;
+/** How long the chapter line brightens when a new chapter starts. */
+const NEW_CHAPTER_MS = 1500;
+/** Chapter marks on the book bar closer than this (in % of the book) are left out. */
+const MIN_TICK_GAP_PERCENT = 0.25;
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let words: Word[] = [];
 let chapterStarts: number[] = [];
+let chapterTitles: string[] = [];
+let totals = new Float64Array(1);
 let index = 0;
+let shownChapter = -1;
+let chapterPercent = -1;
+let bookPercent = -1;
+let newChapterTimer: number | undefined;
 let key: string | null = null;
 let playing = false;
 let timer: number | undefined;
 
 // ---------- Display ----------
 
-function show(): void {
+/**
+ * Shows the current word and where you are. While playing (`settled` false),
+ * the text lines only change at the end of a sentence, when you're already
+ * pausing, so they don't pull your eye mid-sentence.
+ */
+function show(settled = true): void {
   const word = words[index];
   if (!word) return;
   const parts = splitAtPivot(word.text);
   before.textContent = parts.before;
   pivot.textContent = parts.pivot;
   after.textContent = parts.after;
-  if (ui.chapters.value !== String(word.chapter)) ui.chapters.value = String(word.chapter);
-  showStatus();
+  showProgress(settled || endsSentence(word));
   showContext();
 }
 
-/** The progress bar and the "42% · 3h 10m left" line. */
-function showStatus(): void {
+function showProgress(updateText: boolean): void {
+  const word = words[index];
+  const chapter = chapterProgress(words, chapterStarts, index);
+  if (!word || !chapter) return;
+  const newChapter = chapter.chapter !== shownChapter;
+  if (newChapter) {
+    shownChapter = chapter.chapter;
+    ui.chapters.value = String(chapter.chapter);
+    if (playing) flashNewChapter();
+  }
+
+  // The chapter bar, under the word.
+  const tracked = chapterStarts.length > 1 && chapter.end - chapter.start >= MIN_TRACKED_CHAPTER_WORDS;
+  ui.chapterBar.hidden = !tracked;
+  if (tracked && (updateText || newChapter || !reducedMotion.matches)) {
+    chapterFill.style.transform = `scaleX(${String(chapter.fraction)})`;
+  }
+  const percentInChapter = Math.floor(chapter.fraction * 100);
+  const title = chapterTitles[chapter.chapter] ?? '';
+  if (percentInChapter !== chapterPercent || newChapter) {
+    chapterPercent = percentInChapter;
+    ui.chapterBar.setAttribute('aria-valuenow', String(percentInChapter));
+    ui.chapterBar.setAttribute('aria-valuetext', `${title}, ${String(percentInChapter)}%`);
+  }
+
+  // The book bar, at the bottom.
   const fraction = words.length > 1 ? index / (words.length - 1) : 0;
   ui.bar.style.transform = `scaleX(${String(fraction)})`;
   const percent = Math.round(fraction * 100);
-  ui.progress.setAttribute('aria-valuenow', String(percent));
-  ui.progress.setAttribute('aria-valuetext', `${String(percent)}%`);
-  ui.position.textContent = `${String(percent)}% · ${timeLeft(words.length - index, wpm())}`;
+  if (percent !== bookPercent) {
+    bookPercent = percent;
+    ui.progress.setAttribute('aria-valuenow', String(percent));
+    ui.progress.setAttribute('aria-valuetext', `${String(percent)}%`);
+  }
+
+  if (!updateText && !newChapter) return;
+  const speed = wpm();
+  ui.chapterLine.hidden = chapterStarts.length <= 1;
+  chapterTitle.textContent = title;
+  const inChapter = formatDuration(msBetween(totals, index, chapter.end, speed));
+  // A non-breaking space: the flex layout would drop a plain leading one.
+  chapterTime.textContent = `\u00A0· ${playing ? '' : `${String(percentInChapter)}% · `}${inChapter} left in chapter`;
+  ui.position.textContent = `${String(percent)}% · ${formatDuration(msBetween(totals, index, words.length, speed))} left in book`;
+}
+
+/** A new chapter has started while reading: the chapter line brightens briefly. */
+function flashNewChapter(): void {
+  window.clearTimeout(newChapterTimer);
+  ui.chapterLine.classList.add('new-chapter');
+  newChapterTimer = window.setTimeout(() => {
+    ui.chapterLine.classList.remove('new-chapter');
+  }, NEW_CHAPTER_MS);
 }
 
 /** While paused, the text around the current word, so you can find your place. */
@@ -104,7 +176,7 @@ function wpm(): number {
 
 function tick(): void {
   if (!playing) return;
-  show();
+  show(false);
   const word = words[index];
   if (!word || index >= words.length - 1) {
     pause();
@@ -123,6 +195,8 @@ function play(): void {
   if (playing || words.length === 0) return;
   if (index >= words.length - 1) index = 0;
   playing = true;
+  document.body.classList.add('playing');
+  show(); // the chapter line drops its percentage while playing
   ui.play.textContent = '❚❚ Pause';
   ui.play.setAttribute('aria-pressed', 'true');
   tick();
@@ -132,6 +206,7 @@ function pause(): void {
   window.clearTimeout(timer);
   const wasPlaying = playing;
   playing = false;
+  document.body.classList.remove('playing');
   ui.play.textContent = '▶ Play';
   ui.play.setAttribute('aria-pressed', 'false');
   if (wasPlaying) {
@@ -159,6 +234,15 @@ function save(): void {
 // ---------- Opening books ----------
 
 async function open(file: File): Promise<void> {
+  document.body.setAttribute('aria-busy', 'true');
+  try {
+    await load(file);
+  } finally {
+    document.body.removeAttribute('aria-busy');
+  }
+}
+
+async function load(file: File): Promise<void> {
   pause();
   showMessage(`Opening ${file.name}…`);
   let book: Book;
@@ -173,6 +257,9 @@ async function open(file: File): Promise<void> {
   }
 
   ({ words, chapterStarts } = toWords(book));
+  chapterTitles = book.chapters.map((chapter, i) => chapter.title || `Part ${String(i + 1)}`);
+  totals = cumulativeFactors(words);
+  shownChapter = chapterPercent = bookPercent = -1;
   key = bookKey(file.name, words.length);
   index = clampIndex(loadPosition(key), words.length);
 
@@ -182,16 +269,34 @@ async function open(file: File): Promise<void> {
     ...book.chapters.map((chapter, i) => {
       const option = document.createElement('option');
       option.value = String(i);
-      option.textContent = chapter.title || `Part ${String(i + 1)}`;
+      option.textContent = chapterTitles[i] ?? chapter.title;
       return option;
     }),
   );
   for (const control of [ui.chapters, ui.back, ui.play, ui.forward]) control.disabled = false;
   ui.progress.tabIndex = 0;
+  ui.progress.replaceChildren(ui.bar, ...chapterTicks());
   ui.message.hidden = true;
   ui.stage.hidden = false;
   show();
   ui.play.focus();
+}
+
+/** A mark on the book bar at the start of each chapter after the first. */
+function chapterTicks(): HTMLElement[] {
+  const ticks: HTMLElement[] = [];
+  let last = Number.NEGATIVE_INFINITY;
+  for (const start of chapterStarts.slice(1)) {
+    const percent = (start / Math.max(1, words.length - 1)) * 100;
+    if (percent - last < MIN_TICK_GAP_PERCENT || percent <= 0 || percent >= 100) continue;
+    last = percent;
+    const tick = document.createElement('span');
+    tick.className = 'tick';
+    tick.setAttribute('aria-hidden', 'true');
+    tick.style.left = `${String(percent)}%`;
+    ticks.push(tick);
+  }
+  return ticks;
 }
 
 ui.file.addEventListener('change', () => {
@@ -225,7 +330,7 @@ function setWpm(value: number): void {
   ui.wpm.value = String(clampWpm(value));
   ui.wpmLabel.textContent = `${ui.wpm.value} wpm`;
   saveWpm(wpm());
-  if (words.length) showStatus();
+  if (words.length) showProgress(true);
 }
 setWpm(wpm());
 

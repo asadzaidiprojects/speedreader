@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseEpub, type Book } from '../../src/book';
-import { toWords } from '../../src/reader';
+import { cumulativeFactors, delayMs, msBetween, toWords } from '../../src/reader';
 
 async function load(name: string): Promise<Book> {
   const file = readFileSync(join(import.meta.dirname, '..', 'fixtures', `${name}.epub`));
@@ -25,6 +25,17 @@ describe.each([
     const count = toWords(await load(name)).words.length;
     expect(count).toBeGreaterThan(words[0] ?? 0);
     expect(count).toBeLessThan(words[1] ?? 0);
+  });
+
+  it('estimates reading time as the sum of every word’s display time', async () => {
+    const { words: all } = toWords(await load(name));
+    const totals = cumulativeFactors(all);
+    const summed = all.reduce((ms, w) => ms + delayMs(w, 350), 0);
+    expect(msBetween(totals, 0, all.length, 350) / summed).toBeCloseTo(1, 9);
+    // Pauses make a real book 10–20% longer than words ÷ speed.
+    const naive = (all.length / 350) * 60_000;
+    expect(summed / naive).toBeGreaterThan(1.1);
+    expect(summed / naive).toBeLessThan(1.2);
   });
 
   it('contains only the book: no licence, contents or page numbers', async () => {
