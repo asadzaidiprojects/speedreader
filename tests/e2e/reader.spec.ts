@@ -11,7 +11,7 @@ test.describe('opening a book', () => {
     expect(await reader.currentWord()).toBe('Alice’s');
     await expect(reader.chapters.locator('option')).toHaveCount(13);
     await expect(reader.chapters.locator('option').nth(1)).toHaveText('CHAPTER I. Down the Rabbit-Hole');
-    await expect(reader.position).toHaveText(/^0% · 1h \d\dm left in book$/);
+    await expect(reader.position).toHaveText(/^0% of book · 1h \d\dm left$/);
     await expect(reader.message).toBeHidden();
   });
 
@@ -91,74 +91,83 @@ test.describe('reading', () => {
     await reader.back.click();
     await expect(reader.chapters).toHaveValue('2'); // back into II.
   });
-
-  test('clicking the progress bar jumps there', async ({ reader }) => {
-    await reader.open('frankenstein.epub');
-    const bar = reader.page.locator('#progress');
-    const box = await bar.boundingBox();
-    if (!box) throw new Error('No progress bar');
-    await bar.click({ position: { x: box.width / 2, y: box.height / 2 } });
-    await expect(reader.position).toHaveText(/^(49|50|51)% · /);
-    await expect(bar).toHaveAttribute('aria-valuenow', /^(49|50|51)$/);
-  });
 });
 
 test.describe('progress through the chapter', () => {
-  test('shows the chapter, how far through it you are, and the time left in it', async ({ reader }) => {
+  test('shows the chapter and the time left in it, the same while playing or paused', async ({ reader }) => {
     await reader.open('alice.epub');
     await reader.chapters.selectOption({ label: 'CHAPTER I. Down the Rabbit-Hole' });
-    await expect(reader.chapterLine).toHaveText(/^CHAPTER I\. Down the Rabbit-Hole\s· 0% · \d+ min left in chapter$/);
-    await expect(reader.chapterBar).toBeVisible();
-    await expect(reader.chapterBar).toHaveAttribute('aria-valuetext', 'CHAPTER I. Down the Rabbit-Hole, 0%');
+    await expect(reader.chapterTitle).toHaveText('CHAPTER I. Down the Rabbit-Hole');
+    await expect(reader.chapterTime).toHaveText(/^\d+ min left$/);
+    await expect(reader.position).toHaveText(/^\d+% of book · 1h \d\dm left$/);
+    await expect(reader.chapterBar).toHaveAttribute(
+      'aria-valuetext',
+      /^CHAPTER I\. Down the Rabbit-Hole, 0%, \d+ min left$/,
+    );
 
-    // While playing, the percentage goes and the bar moves on.
     await reader.setSpeed(1000);
     await reader.play.click();
-    await expect(reader.chapterLine).toHaveText(/^CHAPTER I\. Down the Rabbit-Hole\s· \d+ min left in chapter$/);
-    await expect.poll(async () => Number(await reader.chapterBar.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+    await expect.poll(() => reader.chapterPercent()).toBeGreaterThan(0);
+    // Playing changes nothing about the label but the time.
+    await expect(reader.chapterTitle).toHaveText('CHAPTER I. Down the Rabbit-Hole');
+    await expect(reader.chapterTime).toHaveText(/^\d+ min left$/);
     await reader.play.click();
-    await expect(reader.chapterLine).toHaveText(/\s· [1-9]\d?% · /);
+    await expect(reader.chapterTime).toHaveText(/^\d+ min left$/);
   });
 
-  test('the chapter bar starts again in the next chapter', async ({ reader }) => {
+  test('the bar starts again in the next chapter', async ({ reader }) => {
     await reader.open('alice.epub');
     await reader.chapters.selectOption({ label: 'CHAPTER I. Down the Rabbit-Hole' });
     for (let i = 0; i < 15; i++) await reader.forward.click();
-    const before = Number(await reader.chapterBar.getAttribute('aria-valuenow'));
-    expect(before).toBeGreaterThan(0);
+    expect(await reader.chapterPercent()).toBeGreaterThan(0);
     await reader.chapters.selectOption({ label: 'CHAPTER II. The Pool of Tears' });
     await expect(reader.chapterBar).toHaveAttribute('aria-valuenow', '0');
-    await expect(reader.chapterLine).toContainText('CHAPTER II. The Pool of Tears');
+    await expect(reader.chapterTitle).toHaveText('CHAPTER II. The Pool of Tears');
   });
 
-  test('the chapter line brightens when a new chapter starts while reading', async ({ reader }) => {
-    await reader.open('alice.epub');
-    await reader.setSpeed(1000);
-    await reader.chapters.selectOption({ label: 'CHAPTER II. The Pool of Tears' });
-    await reader.back.click(); // the last sentence of chapter I
-    await expect(reader.chapterLine).toContainText('CHAPTER I.');
-    await reader.play.click();
-    await expect(reader.chapterLine).toHaveClass(/new-chapter/);
-    await expect(reader.chapterLine).toContainText('CHAPTER II.');
-    await reader.play.click();
+  test('clicking the bar moves within the chapter', async ({ reader }) => {
+    await reader.open('frankenstein.epub');
+    await reader.chapters.selectOption({ label: 'Chapter 5' });
+    expect(await reader.currentWord()).toBe('It');
+
+    await reader.clickBar(0.5);
+    await expect.poll(() => reader.chapterPercent()).toBeGreaterThanOrEqual(49);
+    expect(await reader.chapterPercent()).toBeLessThanOrEqual(51);
+    await expect(reader.chapters).toHaveValue('9');
+
+    await reader.clickBar(0.999);
+    await expect.poll(() => reader.chapterPercent()).toBeGreaterThanOrEqual(99);
+    await expect(reader.chapters).toHaveValue('9');
+
+    await reader.clickBar(0); // the very first pixel
+    await expect(reader.chapterBar).toHaveAttribute('aria-valuenow', '0');
+    expect(await reader.currentWord()).toBe('It');
   });
 
-  test('marks each chapter on the book bar, and clicking a mark still jumps', async ({ reader }) => {
-    await reader.open('verwandlung.epub');
-    const ticks = reader.page.locator('#progress .tick');
-    await expect(ticks).toHaveCount((await reader.chapters.locator('option').count()) - 1);
-    const box = await ticks.last().boundingBox();
-    if (!box) throw new Error('No chapter mark');
-    await reader.page.mouse.click(box.x + box.width / 2 + 1, box.y + box.height / 2);
-    await expect(reader.chapters).toHaveValue('3');
+  test('dragging the bar scrubs through the chapter', async ({ reader }) => {
+    await reader.open('frankenstein.epub');
+    await reader.chapters.selectOption({ label: 'Chapter 5' });
+    const box = await reader.chapterBar.boundingBox();
+    if (!box) throw new Error('No chapter bar');
+    const y = box.y + box.height / 2;
+    await reader.page.mouse.move(box.x + box.width * 0.1, y);
+    await reader.page.mouse.down();
+    await reader.page.mouse.move(box.x + box.width * 0.4, y, { steps: 5 });
+    await expect.poll(() => reader.chapterPercent()).toBeGreaterThanOrEqual(39);
+    await reader.page.mouse.move(box.x + box.width * 0.7, y, { steps: 5 });
+    await reader.page.mouse.up();
+    await expect.poll(() => reader.chapterPercent()).toBeGreaterThanOrEqual(69);
+    expect(await reader.chapterPercent()).toBeLessThanOrEqual(70);
+    await expect(reader.chapters).toHaveValue('9');
   });
 
-  test('books with one chapter show only the book’s progress', async ({ reader }) => {
+  test('books with one chapter label the bar with the book’s title', async ({ reader }) => {
     await reader.openText('notes.txt', 'Hello there.\n\nSecond paragraph.');
     await expect(reader.word).toBeVisible();
-    await expect(reader.chapterBar).toBeHidden();
-    await expect(reader.chapterLine).toBeHidden();
-    await expect(reader.position).toHaveText('0% · <1 min left in book');
+    await expect(reader.chapterBar).toBeVisible();
+    await expect(reader.chapterTitle).toHaveText('notes');
+    await expect(reader.chapterTime).toHaveText('<1 min left');
+    await expect(reader.position).toBeEmpty();
   });
 
   test('a long chapter title is cut short rather than spilling off screen', async ({ reader }) => {
@@ -178,13 +187,12 @@ test.describe('progress through the chapter', () => {
       .locator('#file')
       .setInputFiles({ name: 'long.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(epub) });
     await reader.loaded();
-    await expect(reader.chapterLine).toContainText('min left in chapter');
-    const fits = await reader.chapterLine.evaluate((line) => {
-      const right = line.getBoundingClientRect().right;
-      return [...line.children].every((child) => child.getBoundingClientRect().right <= right + 1);
-    });
-    expect(fits).toBe(true);
-    await expect(reader.page.locator('.chapter-time')).toBeInViewport({ ratio: 1 });
+    await expect(reader.chapterTitle).toHaveText(long);
+    await expect(reader.chapterTime).toBeInViewport({ ratio: 1 });
+    // However wide the screen, the title stops before the time instead of running into it.
+    const titleBox = await reader.chapterTitle.boundingBox();
+    const timeBox = await reader.chapterTime.boundingBox();
+    expect((titleBox?.x ?? 0) + (titleBox?.width ?? 0)).toBeLessThanOrEqual(timeBox?.x ?? 0);
   });
 });
 
@@ -214,6 +222,31 @@ test.describe('keyboard', () => {
     await reader.key(' ');
     await expect(reader.play).toHaveText('❚❚ Pause');
     await reader.key(' ');
+    await expect(reader.play).toHaveText('▶ Play');
+  });
+
+  test('the chapter bar answers the usual slider keys, within the chapter', async ({ reader }) => {
+    await reader.open('frankenstein.epub');
+    await reader.chapters.selectOption({ label: 'Chapter 5' });
+    await reader.setSpeed(300);
+    await reader.chapterBar.focus();
+
+    await reader.page.keyboard.press('End');
+    await expect(reader.chapterBar).toHaveAttribute('aria-valuenow', '100');
+    await reader.page.keyboard.press('PageUp');
+    await expect.poll(() => reader.chapterPercent()).toBeLessThanOrEqual(91);
+    await reader.page.keyboard.press('Home');
+    await expect(reader.chapterBar).toHaveAttribute('aria-valuenow', '0');
+    expect(await reader.currentWord()).toBe('It');
+    await reader.page.keyboard.press('ArrowUp'); // a sentence on, not faster
+    expect(await reader.currentWord()).not.toBe('It');
+    await expect(reader.speedLabel).toHaveText('300 wpm');
+    await reader.page.keyboard.press('PageDown');
+    await expect(reader.chapters).toHaveValue('9');
+
+    await reader.page.keyboard.press(' ');
+    await expect(reader.play).toHaveText('❚❚ Pause');
+    await reader.page.keyboard.press(' ');
     await expect(reader.play).toHaveText('▶ Play');
   });
 
@@ -255,5 +288,8 @@ test('meets WCAG 2.1 AA, before and after opening a book', async ({ reader }) =>
     new AxeBuilder({ page: reader.page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect((await scan()).violations).toEqual([]);
   await reader.open('alice.epub');
+  expect((await scan()).violations).toEqual([]);
+  await reader.play.click();
+  await reader.play.click();
   expect((await scan()).violations).toEqual([]);
 });

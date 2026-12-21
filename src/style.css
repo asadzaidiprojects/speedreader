@@ -144,45 +144,18 @@ main {
   bottom: 0;
 }
 
-/* Fills through the current chapter, over the line under the word. Quiet on purpose:
-   grey, thin and never animated, so it doesn't pull the eye from the word. */
-.chapter-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-}
-
-.chapter-bar .fill {
-  height: 100%;
-  background: #a8a8a8;
-  transform-origin: left;
-  transform: scaleX(0);
-}
-
-/* One line, a fixed height, so nothing below it moves. Dim while playing. */
+/* Progress, in the footer: out of the way while you read, there when you look
+   down. Grey, never animated, and its text only changes when its value does. */
 .chapter-line {
   display: flex;
-  justify-content: center;
-  width: min(900px, 100%);
+  justify-content: space-between;
+  gap: 16px;
   height: 1.5em;
-  margin: 12px 0 0;
-  font-size: 14px;
+  margin: 0;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--dim);
   white-space: nowrap;
-  transition: color 0.6s;
-}
-
-body.playing .chapter-line {
-  color: #6a6a6a;
-}
-
-/* A new chapter has begun: brighten for a moment. */
-body.playing .chapter-line.new-chapter {
-  color: var(--fg);
-  transition: none;
 }
 
 .chapter-title {
@@ -193,12 +166,6 @@ body.playing .chapter-line.new-chapter {
 
 .chapter-time {
   flex: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chapter-line {
-    transition: none;
-  }
 }
 
 .word {
@@ -230,7 +197,7 @@ body.playing .chapter-line.new-chapter {
 
 .context {
   width: min(760px, 100%);
-  margin: 16px 0 0;
+  margin: 28px 0 0;
   min-height: 5lh;
   color: var(--dim);
   font-family: Georgia, serif;
@@ -249,34 +216,22 @@ footer {
   padding: 12px 16px max(18px, env(safe-area-inset-bottom));
 }
 
+/* The chapter bar: 4px to see, 24px to click, tap or drag. */
 .progress {
-  position: relative;
-  height: 10px;
-  padding: 2px 0;
+  height: 24px;
+  padding: 10px 0;
   cursor: pointer;
-  background: var(--panel);
+  touch-action: none;
+  background: #2a2a2a;
   background-clip: content-box;
-  border-radius: 3px;
 }
 
 .bar {
-  height: 6px;
+  height: 100%;
   width: 100%;
-  background: var(--accent);
-  border-radius: 3px;
+  background: #7a7a7a;
   transform-origin: left;
   transform: scaleX(0);
-}
-
-/* Chapter starts on the book bar: a small gap in the bar. */
-.tick {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--bg);
-  pointer-events: none;
 }
 
 .controls {
@@ -284,7 +239,7 @@ footer {
   gap: 10px;
   align-items: center;
   justify-content: center;
-  margin-top: 12px;
+  margin-top: 4px;
   flex-wrap: wrap;
 }
 

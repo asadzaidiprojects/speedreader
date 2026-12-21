@@ -9,6 +9,7 @@ import {
   cumulativeFactors,
   delayMs,
   formatDuration,
+  indexAtFraction,
   msBetween,
   graphemes,
   nextChapter,
@@ -152,6 +153,35 @@ describe('chapter navigation', () => {
     expect(nextChapter(starts, 0, 300)).toBe(100);
     expect(nextChapter(starts, 100, 300)).toBe(250);
     expect(nextChapter(starts, 260, 300)).toBe(299);
+  });
+});
+
+describe('indexAtFraction', () => {
+  // A chapter of 10 words: indices 100–109.
+  it.each([
+    [0, 100],
+    [0.05, 100],
+    [0.1, 101],
+    [0.5, 105],
+    [0.999, 109],
+    [1, 109],
+    [-0.3, 100],
+    [1.7, 109],
+    [Number.NaN, 100],
+  ])('%s of the way along → word %i', (x, expected) => {
+    expect(indexAtFraction(100, 110, x)).toBe(expected);
+  });
+
+  it('agrees with chapterProgress: the word it picks shows at least that far along', () => {
+    const { words, chapterStarts } = toWords(book);
+    for (const x of [0, 0.2, 0.5, 0.8, 0.99]) {
+      const i = indexAtFraction(7, 12, x);
+      expect(chapterProgress(words, chapterStarts, i)?.fraction).toBeGreaterThan(x);
+    }
+  });
+
+  it('copes with a one-word chapter', () => {
+    expect(indexAtFraction(4, 5, 0.9)).toBe(4);
   });
 });
 
