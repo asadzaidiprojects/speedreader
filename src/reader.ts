@@ -163,6 +163,13 @@ export function nextChapter(chapterStarts: readonly number[], i: number, wordCou
   return chapterStarts.find((start) => start > i) ?? Math.max(0, wordCount - 1);
 }
 
+/** The word at fraction `x` (0–1) of the way along a chapter's bar. */
+export function indexAtFraction(start: number, end: number, x: number): number {
+  const length = Math.max(1, end - start);
+  const offset = Math.floor((Number.isFinite(x) ? x : 0) * length);
+  return start + Math.min(length - 1, Math.max(0, offset));
+}
+
 export function clampWpm(wpm: number): number {
   if (!Number.isFinite(wpm)) return WPM.initial;
   return Math.min(WPM.max, Math.max(WPM.min, Math.round(wpm / WPM.step) * WPM.step));

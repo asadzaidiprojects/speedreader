@@ -44,7 +44,8 @@ export class ReaderPage {
   readonly speedLabel;
   readonly position;
   readonly chapterBar;
-  readonly chapterLine;
+  readonly chapterTitle;
+  readonly chapterTime;
 
   constructor(readonly page: Page) {
     this.title = page.getByRole('heading', { level: 1 });
@@ -59,8 +60,9 @@ export class ReaderPage {
     this.speed = page.getByLabel('Words per minute');
     this.speedLabel = page.locator('#wpm-label');
     this.position = page.locator('#position');
-    this.chapterBar = page.getByRole('progressbar', { name: 'Progress through chapter' });
-    this.chapterLine = page.locator('#chapter-line');
+    this.chapterBar = page.getByRole('slider', { name: 'Position in chapter' });
+    this.chapterTitle = page.locator('#chapter-line .chapter-title');
+    this.chapterTime = page.locator('#chapter-line .chapter-time');
   }
 
   async open(fileName: string): Promise<void> {
@@ -87,6 +89,18 @@ export class ReaderPage {
   /** The highlighted word in the paused context. */
   async markedWord(): Promise<string> {
     return (await this.context.locator('mark').textContent()) ?? '';
+  }
+
+  /** How far through the chapter, in whole percent, as the bar reports it. */
+  async chapterPercent(): Promise<number> {
+    return Number(await this.chapterBar.getAttribute('aria-valuenow'));
+  }
+
+  /** Clicks the chapter bar at fraction `x` (0–1) of its width. */
+  async clickBar(x: number): Promise<void> {
+    const box = await this.chapterBar.boundingBox();
+    if (!box) throw new Error('No chapter bar');
+    await this.page.mouse.click(box.x + x * box.width, box.y + box.height / 2);
   }
 
   async setSpeed(wpm: number): Promise<void> {

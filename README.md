@@ -14,19 +14,20 @@ your device: the page makes no network requests at all.
 | **Play** / tap the word    | Starts and stops                                                   |
 | **Back** / **Forward**     | Moves a sentence at a time                                         |
 | Chapter list               | Jumps to a chapter                                                 |
-| Progress bar               | Jumps to that point in the book                                    |
+| Chapter bar                | Click, tap or drag to move within the chapter                      |
 | Speed slider               | 100–1000 words per minute                                          |
 | While paused               | Shows the text around the current word, so you can find your place |
 
 On a computer: **space** plays and pauses, **← / →** move a sentence, **↑ / ↓** change the
-speed, **[ / ]** move a chapter.
+speed, **[ / ]** move a chapter. With the chapter bar focused, **Home / End** go to the start or
+end of the chapter and **Page Up / Page Down** move a tenth of it.
 
-**Seeing your progress:**
+**Seeing your progress** works like an audiobook player. Everything is in the footer, away from the word, and none of it changes when you press play:
 
-- **Above the book bar** is a grey bar for the current chapter. It is kept away from the word so it doesn't distract while you read.
-- **Above that** is the chapter's name and the time left in it ("The Gleeman · 4 min left in chapter"). While paused it also shows how far through you are. While playing it is dimmed, and changes only at the end of a sentence. When a new chapter starts, it brightens for a moment.
-- **The bar at the bottom** is the whole book, with a small gap at each chapter, and "42% · 3h 10m left in book".
-- **Very short chapters** (under 100 words) don't get a chapter bar. **Books with only one chapter** show just the book's progress.
+- **The grey bar** is the current chapter. It creeps forward by under a pixel a word, so you never see it move while reading, only that it has. It starts again at each chapter.
+- **Above it:** the chapter's title, and how long is left in it ("5 min left"). The time only changes when the minute does.
+- **Beside the speed:** the whole book, "21% of book · 3h 41m left".
+- **A book with one chapter:** the bar is the whole book, labelled with its title.
 
 It remembers where you are in each book, and your speed, in the browser's local storage.
 

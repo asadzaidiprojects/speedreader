@@ -13,6 +13,7 @@ import {
   delayMs,
   endsSentence,
   formatDuration,
+  indexAtFraction,
   msBetween,
   nextChapter,
   nextSentence,
@@ -41,7 +42,6 @@ const ui = {
   context: byId('context', HTMLParagraphElement),
   progress: byId('progress', HTMLDivElement),
   bar: byId('bar', HTMLDivElement),
-  chapterBar: byId('chapter-bar', HTMLDivElement),
   chapterLine: byId('chapter-line', HTMLParagraphElement),
   back: byId('back', HTMLButtonElement),
   play: byId('play', HTMLButtonElement),
@@ -52,28 +52,18 @@ const ui = {
 };
 
 const [before, pivot, after] = [...ui.word.children] as [HTMLElement, HTMLElement, HTMLElement];
-const [chapterFill] = [...ui.chapterBar.children] as [HTMLElement];
 const [chapterTitle, chapterTime] = [...ui.chapterLine.children] as [HTMLElement, HTMLElement];
 ui.chapterLine.replaceChildren(chapterTitle, chapterTime); // drop the HTML's whitespace between them
-
-/** Shorter chapters get no chapter bar: it would race across and reset. */
-const MIN_TRACKED_CHAPTER_WORDS = 100;
-/** How long the chapter line brightens when a new chapter starts. */
-const NEW_CHAPTER_MS = 1500;
-/** Chapter marks on the book bar closer than this (in % of the book) are left out. */
-const MIN_TICK_GAP_PERCENT = 0.25;
-
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let words: Word[] = [];
 let chapterStarts: number[] = [];
 let chapterTitles: string[] = [];
+/** What the bar is labelled with: the chapter's title, or the book's if it has one chapter. */
+let barTitles: string[] = [];
 let totals = new Float64Array(1);
 let index = 0;
 let shownChapter = -1;
 let chapterPercent = -1;
-let bookPercent = -1;
-let newChapterTimer: number | undefined;
 let key: string | null = null;
 let playing = false;
 let timer: number | undefined;
@@ -82,8 +72,8 @@ let timer: number | undefined;
 
 /**
  * Shows the current word and where you are. While playing (`settled` false),
- * the text lines only change at the end of a sentence, when you're already
- * pausing, so they don't pull your eye mid-sentence.
+ * the text below only changes at the end of a sentence, when you're already
+ * pausing, so nothing pulls your eye mid-sentence.
  */
 function show(settled = true): void {
   const word = words[index];
@@ -96,59 +86,42 @@ function show(settled = true): void {
   showContext();
 }
 
+/**
+ * The chapter bar in the footer, the chapter title and time left above it,
+ * and the book's progress as text. Nothing here is animated: the bar creeps
+ * by under a pixel a word, and text changes only when its value does.
+ */
 function showProgress(updateText: boolean): void {
-  const word = words[index];
   const chapter = chapterProgress(words, chapterStarts, index);
-  if (!word || !chapter) return;
+  if (!chapter) return;
+  const title = barTitles[chapter.chapter] ?? '';
   const newChapter = chapter.chapter !== shownChapter;
   if (newChapter) {
     shownChapter = chapter.chapter;
     ui.chapters.value = String(chapter.chapter);
-    if (playing) flashNewChapter();
+    chapterTitle.textContent = title;
   }
 
-  // The chapter bar, under the word.
-  const tracked = chapterStarts.length > 1 && chapter.end - chapter.start >= MIN_TRACKED_CHAPTER_WORDS;
-  ui.chapterBar.hidden = chapterStarts.length <= 1;
-  ui.chapterBar.classList.toggle('untracked', !tracked);
-  if (tracked && (updateText || newChapter || !reducedMotion.matches)) {
-    chapterFill.style.transform = `scaleX(${String(chapter.fraction)})`;
-  }
-  const percentInChapter = Math.floor(chapter.fraction * 100);
-  const title = chapterTitles[chapter.chapter] ?? '';
-  if (percentInChapter !== chapterPercent || newChapter) {
-    chapterPercent = percentInChapter;
-    ui.chapterBar.setAttribute('aria-valuenow', String(percentInChapter));
-    ui.chapterBar.setAttribute('aria-valuetext', `${title}, ${String(percentInChapter)}%`);
-  }
-
-  // The book bar, at the bottom.
-  const fraction = words.length > 1 ? index / (words.length - 1) : 0;
-  ui.bar.style.transform = `scaleX(${String(fraction)})`;
-  const percent = Math.round(fraction * 100);
-  if (percent !== bookPercent) {
-    bookPercent = percent;
+  ui.bar.style.transform = `scaleX(${String(chapter.fraction)})`;
+  const percent = Math.floor(chapter.fraction * 100);
+  if (percent !== chapterPercent) {
+    chapterPercent = percent;
     ui.progress.setAttribute('aria-valuenow', String(percent));
-    ui.progress.setAttribute('aria-valuetext', `${String(percent)}%`);
   }
 
   if (!updateText && !newChapter) return;
   const speed = wpm();
-  ui.chapterLine.hidden = chapterStarts.length <= 1;
-  chapterTitle.textContent = title;
-  const inChapter = formatDuration(msBetween(totals, index, chapter.end, speed));
-  // A non-breaking space: the flex layout would drop a plain leading one.
-  chapterTime.textContent = `\u00A0· ${playing ? '' : `${String(percentInChapter)}% · `}${inChapter} left in chapter`;
-  ui.position.textContent = `${String(percent)}% · ${formatDuration(msBetween(totals, index, words.length, speed))} left in book`;
-}
+  const left = `${formatDuration(msBetween(totals, index, chapter.end, speed))} left`;
+  if (chapterTime.textContent !== left) chapterTime.textContent = left;
+  ui.progress.setAttribute('aria-valuetext', `${title}, ${String(percent)}%, ${left}`);
 
-/** A new chapter has started while reading: the chapter line brightens briefly. */
-function flashNewChapter(): void {
-  window.clearTimeout(newChapterTimer);
-  ui.chapterLine.classList.add('new-chapter');
-  newChapterTimer = window.setTimeout(() => {
-    ui.chapterLine.classList.remove('new-chapter');
-  }, NEW_CHAPTER_MS);
+  // With one chapter the bar already is the whole book.
+  const bookFraction = words.length > 1 ? index / (words.length - 1) : 0;
+  const book =
+    chapterStarts.length > 1
+      ? `${String(Math.round(bookFraction * 100))}% of book · ${formatDuration(msBetween(totals, index, words.length, speed))} left`
+      : '';
+  if (ui.position.textContent !== book) ui.position.textContent = book;
 }
 
 /** While paused, the text around the current word, so you can find your place. */
@@ -259,8 +232,11 @@ async function load(file: File): Promise<void> {
 
   ({ words, chapterStarts } = toWords(book));
   chapterTitles = book.chapters.map((chapter, i) => chapter.title || `Part ${String(i + 1)}`);
+  // With one chapter, the bar is the whole book: label it with the book's title.
+  const bookTitle = book.title || file.name.replace(/\.[^.]+$/, '');
+  barTitles = book.chapters.length > 1 ? chapterTitles : [bookTitle];
   totals = cumulativeFactors(words);
-  shownChapter = chapterPercent = bookPercent = -1;
+  shownChapter = chapterPercent = -1;
   key = bookKey(file.name, words.length);
   index = clampIndex(loadPosition(key), words.length);
 
@@ -276,28 +252,10 @@ async function load(file: File): Promise<void> {
   );
   for (const control of [ui.chapters, ui.back, ui.play, ui.forward]) control.disabled = false;
   ui.progress.tabIndex = 0;
-  ui.progress.replaceChildren(ui.bar, ...chapterTicks());
   ui.message.hidden = true;
   ui.stage.hidden = false;
   show();
   ui.play.focus();
-}
-
-/** A mark on the book bar at the start of each chapter after the first. */
-function chapterTicks(): HTMLElement[] {
-  const ticks: HTMLElement[] = [];
-  let last = Number.NEGATIVE_INFINITY;
-  for (const start of chapterStarts.slice(1)) {
-    const percent = (start / Math.max(1, words.length - 1)) * 100;
-    if (percent - last < MIN_TICK_GAP_PERCENT || percent <= 0 || percent >= 100) continue;
-    last = percent;
-    const tick = document.createElement('span');
-    tick.className = 'tick';
-    tick.setAttribute('aria-hidden', 'true');
-    tick.style.left = `${String(percent)}%`;
-    ticks.push(tick);
-  }
-  return ticks;
 }
 
 ui.file.addEventListener('change', () => {
@@ -349,9 +307,54 @@ ui.forward.addEventListener('click', () => {
 ui.chapters.addEventListener('change', () => {
   seek(chapterStarts[Number(ui.chapters.value)] ?? 0);
 });
-ui.progress.addEventListener('click', (e) => {
-  const rect = ui.progress.getBoundingClientRect();
-  seek(((e.clientX - rect.left) / rect.width) * (words.length - 1));
+// Click, tap or drag the bar to move within the chapter.
+let drag: { start: number; end: number; left: number; width: number } | null = null;
+
+function dragTo(e: PointerEvent): void {
+  if (!drag) return;
+  index = indexAtFraction(drag.start, drag.end, (e.clientX - drag.left) / drag.width);
+  show();
+}
+
+ui.progress.addEventListener('pointerdown', (e) => {
+  const chapter = chapterProgress(words, chapterStarts, index);
+  if (!chapter || e.button !== 0) return;
+  pause();
+  const rect = ui.progress.getBoundingClientRect(); // read once, not on every move
+  drag = { start: chapter.start, end: chapter.end, left: rect.left, width: rect.width };
+  ui.progress.setPointerCapture(e.pointerId);
+  dragTo(e);
+});
+ui.progress.addEventListener('pointermove', dragTo);
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  ui.progress.addEventListener(type, () => {
+    if (!drag) return;
+    drag = null;
+    save();
+  });
+}
+
+// The usual slider keys, within the chapter. Anything else (space) falls through.
+ui.progress.addEventListener('keydown', (e) => {
+  const chapter = chapterProgress(words, chapterStarts, index);
+  if (!chapter || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tenth = Math.max(1, Math.round((chapter.end - chapter.start) / 10));
+  const inChapter = (i: number) => Math.min(chapter.end - 1, Math.max(chapter.start, i));
+  const targets: Record<string, () => number> = {
+    ArrowLeft: () => previousSentence(words, index),
+    ArrowDown: () => previousSentence(words, index),
+    ArrowRight: () => nextSentence(words, index),
+    ArrowUp: () => nextSentence(words, index),
+    Home: () => chapter.start,
+    End: () => chapter.end - 1,
+    PageUp: () => inChapter(index - tenth),
+    PageDown: () => inChapter(index + tenth),
+  };
+  const target = targets[e.key];
+  if (!target) return;
+  e.preventDefault();
+  e.stopPropagation();
+  seek(target());
 });
 
 document.addEventListener('keydown', (e) => {
